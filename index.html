@@ -204,7 +204,8 @@
     const ROWS = 20;
     const TILE = canvas.width / COLS; // 24 px
 
-    // Světlejší zahradní bludiště 20x20: 1 = živý plot, 0 = cesta, 2 = cíl, 3 = díra v zemi
+    // 20x20 Zahradní bludiště: 1 = živý plot, 0 = cesta, 2 = cíl, 3 = díra v zemi
+    // Vpravo nahoře (řádky 3-4, sloupce 14-18) a vpravo uprostřed (řádky 5-8, sloupce 16-18) je prostor na objetí pastí
     const initialMap = [
       [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
       [1,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,1],
@@ -213,7 +214,7 @@
       [1,0,1,0,1,1,1,1,0,1,1,1,1,1,0,0,0,0,1,1],
       [1,0,0,0,1,0,0,0,0,1,0,0,0,0,0,1,1,0,0,1],
       [1,1,1,1,1,0,1,1,1,1,0,1,1,1,1,1,0,0,0,1],
-      [1,0,0,0,0,0,1,0,3,0,0,1,0,0,0,0,0,1,0,1],
+      [1,0,0,0,0,0,1,0,3,0,0,1,0,0,0,0,0,0,0,1],
       [1,0,1,1,1,1,1,0,0,0,1,1,0,1,1,1,1,1,0,1],
       [1,0,1,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,1],
       [1,0,1,0,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1,1],
@@ -228,13 +229,13 @@
       [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
     ];
 
-    // Krtek přesunutý do rozšířené části uprostřed (řádky 13.5–14.5), aby se kolem něj dalo prokličkovat
+    // Všechna zvířata jsou v rozšířených částech nebo místech s dostatečným prostorem na oběhnutí
     const movingTraps = [
-      { type: 'hedgehog', x: 1.5, y: 1.5, r: 7.5, axis: 'x', min: 1.4, max: 4.5, speed: 0.022, dir: 1 },
-      { type: 'spider',   x: 10.5, y: 5.5, r: 7.5, axis: 'x', min: 10.4, max: 14.5, speed: 0.025, dir: 1 },
-      { type: 'beetle',   x: 18.5, y: 5.5, r: 7.5, axis: 'y', min: 5.4, max: 9.5, speed: 0.024, dir: 1 },
-      { type: 'mole',     x: 7.5, y: 13.8, r: 7.2, axis: 'x', min: 7.4, max: 12.2, speed: 0.024, dir: 1 },
-      { type: 'hedgehog', x: 11.5, y: 17.5, r: 7.5, axis: 'x', min: 11.4, max: 18.5, speed: 0.028, dir: 1 }
+      { type: 'hedgehog', x: 1.5, y: 1.5, r: 7.2, axis: 'x', min: 1.4, max: 4.5, speed: 0.022, dir: 1 },
+      { type: 'spider',   x: 10.5, y: 5.5, r: 7.2, axis: 'x', min: 10.4, max: 14.5, speed: 0.025, dir: 1 },
+      { type: 'beetle',   x: 17.5, y: 6.2, r: 7.0, axis: 'y', min: 5.6, max: 7.6, speed: 0.022, dir: 1 },
+      { type: 'mole',     x: 7.5, y: 13.8, r: 7.0, axis: 'x', min: 7.4, max: 12.2, speed: 0.024, dir: 1 },
+      { type: 'hedgehog', x: 11.5, y: 17.5, r: 7.2, axis: 'x', min: 11.4, max: 18.5, speed: 0.028, dir: 1 }
     ];
 
     let map = [];
@@ -625,7 +626,6 @@
     }
 
     function draw() {
-      // Světlejší zahradní podklad cesty
       ctx.fillStyle = '#e9f5db';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -636,7 +636,6 @@
           const y = r * TILE;
 
           if (val === 1) {
-            // Světlejší svěží zelený živý plot
             ctx.fillStyle = '#40916c';
             ctx.fillRect(x, y, TILE, TILE);
             ctx.fillStyle = '#52b788';
