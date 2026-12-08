@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Kulička v bludišti</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #111827;
+      color: #f9fafb;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 12px;
+      touch-action: none;
+    }
+    .hud {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:active { background: #1d4ed8; }
+    canvas {
+      background: #1f2937;
+      border: 2px solid #374151;
+      border-radius: 12px;
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+    .hint {
+      margin-top: 10px;
+      font-size: 13px;
+      color: #9ca3af;
+      text-align: center;
+      max-width: 420px;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <span id="status">Nakloň telefon nebo použij šipky</span>
+    <div>
+      <button id="sensorBtn">Povolit náklon</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+  </div>
+  <canvas id="game" width="360" height="360"></canvas>
+  <div class="hint">Na iPhonu klikni na „Povolit náklon“. Zelený čtverec je cíl.</div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+    const sensorBtn = document.getElementById('sensorBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    // Mřížka bludiště: 1 = zeď, 0 = cesta, 2 = cíl
+    // Velikost buňky 36px -> 10x10 = 360x360
+    const TILE = 36;
+    const map = [
+      [1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,1,0,0,0,0,1],
+      [1,0,1,0,1,0,1,1,0,1],
+      [1,0,1,0,0,0,0,1,0,1],
+      [1,0,1,1,1,1,0,1,0,1],
+      [1,0,0,0,0,1,0,0,0,1],
+      [1,1,1,1,0,1,1,1,0,1],
+      [1,0,0,0,0,0,0,1,0,1],
+      [1,0,1,1,1,1,0,0,2,1],
+      [1,1,1,1,1,1,1,1,1,1]
+    ];
+
+    const ball = {
+      x: TILE * 1.5,
+      y: TILE * 1.5,
+      r: 10,
+      vx: 0,
+      vy: 0
+    };
+
+    let ax = 0; // zrychlení v ose X
+    let ay = 0; // zrychlení v ose Y
+    let won = false;
+
+    function resetGame() {
+      ball.x = TILE * 1.5;
+      ball.y = TILE * 1.5;
+      ball.vx = 0;
+      ball.vy = 0;
+      won = false;
+      statusEl.textContent = 'Hraješ – dostaň kuličku do cíle';
+    }
+
+    function collidesWall(nx, ny) {
+      const minCol = Math.floor((nx - ball.r) / TILE);
+      const maxCol = Math.floor((nx + ball.r) / TILE);
+      const minRow = Math.floor((ny - ball.r) / TILE);
+      const maxRow = Math.floor((ny + ball.r) / TILE);
+
+      for (let r = minRow; r <= maxRow; r++) {
+        for (let c = minCol; c <= maxCol; c++) {
+          if (map[r] && map[r][c] === 1) {
+            const wallX = c * TILE;
+            const wallY = r * TILE;
+            const closestX = Math.max(wallX, Math.min(nx, wallX + TILE));
+            const closestY = Math.max(wallY, Math.min(ny, wallY + TILE));
+            const dx = nx - closestX;
+            const dy = ny - closestY;
+            if (dx * dx + dy * dy < ball.r * ball.r) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    function checkGoal() {
+      const col = Math.floor(ball.x / TILE);
+      const row = Math.floor(ball.y / TILE);
+      if (map[row] && map[row][col] === 2 && !won) {
+        won = true;
+        statusEl.textContent = 'Výhra! Cíl dosažen!';
+      }
+    }
+
+    function update() {
+      if (!won) {
+        ball.vx = (ball.vx + ax * 0.25) * 0.94;
+        ball.vy = (ball.vy + ay * 0.25) * 0.94;
+
+        const nextX = ball.x + ball.vx;
+        if (!collidesWall(nextX, ball.y)) {
+          ball.x = nextX;
+        } else {
+          ball.vx *= -0.3;
+        }
+
+        const nextY = ball.y + ball.vy;
+        if (!collidesWall(ball.x, nextY)) {
+          ball.y = nextY;
+        } else {
+          ball.vy *= -0.3;
+        }
+
+        checkGoal();
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let r = 0; r < map.length; r++) {
+        for (let c = 0; c < map[r].length; c++) {
+          const val = map[r][c];
+          if (val === 1) {
+            ctx.fillStyle = '#4b5563';
+            ctx.fillRect(c * TILE, r * TILE, TILE, TILE);
+          } else if (val === 2) {
+            ctx.fillStyle = '#10b981';
+            ctx.fillRect(c * TILE + 4, r * TILE + 4, TILE - 8, TILE - 8);
+          }
+        }
+      }
+
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fill();
+      ctx.closePath();
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    // Ovládání náklonem telefonu
+    function handleOrientation(e) {
+      // gamma: náklon vlevo/vpravo (-90 až 90), beta: náklon dopředu/dozadu (-180 až 180)
+      if (e.gamma !== null && e.beta !== null) {
+        ax = Math.max(-1.5, Math.min(1.5, e.gamma / 25));
+        ay = Math.max(-1.5, Math.min(1.5, (e.beta - 35) / 25));
+      }
+    }
+
+    sensorBtn.addEventListener('click', async () => {
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const res = await DeviceOrientationEvent.requestPermission();
+          if (res === 'granted') {
+            window.addEventListener('deviceorientation', handleOrientation);
+            statusEl.textContent = 'Náklon aktivován';
+          } else {
+            statusEl.textContent = 'Přístup k senzorům zamítnut';
+          }
+        } catch (err) {
+          statusEl.textContent = 'Chyba senzorů (nutné HTTPS)';
+        }
+      } else {
+        window.addEventListener('deviceorientation', handleOrientation);
+        statusEl.textContent = 'Náklon aktivován';
+      }
+    });
+
+    // Testování na klávesnici
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') ax = -1.2;
+      if (e.key === 'ArrowRight') ax = 1.2;
+      if (e.key === 'ArrowUp') ay = -1.2;
+      if (e.key === 'ArrowDown') ay = 1.2;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (['ArrowLeft', 'ArrowRight'].includes(e.key)) ax = 0;
+      if (['ArrowUp', 'ArrowDown'].includes(e.key)) ay = 0;
+    });
+
+    resetBtn.addEventListener('click', resetGame);
+
+    loop();
+  </script>
+</body>
+</html>
