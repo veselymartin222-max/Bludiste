@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Zahradní bludiště – Kulička</title>
+  <title>Světlé zahradní bludiště – Kulička</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: system-ui, -apple-system, sans-serif;
-      background: #0b1f14;
-      color: #ecfdf5;
+      background: #2d6a4f;
+      color: #f0fdf4;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -31,10 +31,11 @@
       align-items: center;
       gap: 8px;
       font-size: 13px;
-      background: #143322;
+      background: #40916c;
       padding: 8px 10px;
       border-radius: 12px;
-      border: 1px solid #23533a;
+      border: 1px solid #74c69d;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
     }
     .stats {
       display: flex;
@@ -45,10 +46,10 @@
       font-size: 18px;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
-      color: #86efac;
+      color: #fef08a;
     }
     #status {
-      color: #bbf7d0;
+      color: #ecfdf5;
       font-size: 12px;
     }
     .controls {
@@ -58,35 +59,40 @@
       justify-content: flex-end;
     }
     button {
-      background: #16a34a;
-      color: white;
-      border: none;
+      background: #2b9348;
+      color: #ffffff;
+      border: 1px solid #80ed99;
       padding: 7px 10px;
       border-radius: 8px;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
     }
-    button:active { background: #15803d; }
-    button.secondary { background: #1e4630; border: 1px solid #2d6647; }
-    button.secondary:active { background: #26593d; }
+    button:active { background: #1f7a38; }
+    button.secondary {
+      background: #52b788;
+      border: 1px solid #95d5b2;
+      color: #081c15;
+    }
+    button.secondary:active { background: #74c69d; }
     canvas {
-      background: #234d2e;
-      border: 3px solid #366b43;
+      background: #e9f5db;
+      border: 3px solid #74c69d;
       border-radius: 14px;
       width: 100%;
       max-width: 480px;
       height: auto;
       aspect-ratio: 1 / 1;
       display: block;
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 12px 28px rgba(8, 28, 21, 0.35);
     }
     .scoreboard-box {
-      background: #143322;
-      border: 1px solid #23533a;
+      background: #40916c;
+      border: 1px solid #74c69d;
       border-radius: 12px;
       padding: 10px 12px;
       font-size: 13px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
     }
     .scoreboard-header {
       display: flex;
@@ -96,11 +102,12 @@
     }
     .scoreboard-header h2 {
       font-size: 14px;
-      color: #fde047;
+      color: #fef08a;
     }
     .clear-scores {
       background: transparent !important;
-      color: #86efac !important;
+      border: none !important;
+      color: #dcfce7 !important;
       padding: 2px 6px !important;
       font-size: 11px !important;
       text-decoration: underline;
@@ -114,10 +121,11 @@
     .score-item {
       display: flex;
       justify-content: space-between;
-      background: #0d2417;
+      background: #2d6a4f;
       padding: 5px 8px;
       border-radius: 6px;
       font-variant-numeric: tabular-nums;
+      color: #f0fdf4;
     }
     .save-score-form {
       display: none;
@@ -132,14 +140,17 @@
       flex: 1;
       padding: 7px 9px;
       border-radius: 7px;
-      border: 1px solid #2d6647;
-      background: #0d2417;
-      color: #ecfdf5;
+      border: 1px solid #95d5b2;
+      background: #2d6a4f;
+      color: #ffffff;
       font-size: 13px;
+    }
+    .save-score-form input::placeholder {
+      color: #bbf7d0;
     }
     .hint {
       font-size: 11px;
-      color: #86efac;
+      color: #dcfce7;
       text-align: center;
     }
   </style>
@@ -193,9 +204,7 @@
     const ROWS = 20;
     const TILE = canvas.width / COLS; // 24 px
 
-    // 20x20 Zahradní bludiště s JEDNOU hlavní cestou k cíli + slepými uličkami
-    // Díry (3) jsou vždy v rozšířených částech cesty (2x2 nebo 3x2), aby se daly objet!
-    // 1 = živý plot, 0 = cesta, 2 = cíl, 3 = díra v zemi
+    // Světlejší zahradní bludiště 20x20: 1 = živý plot, 0 = cesta, 2 = cíl, 3 = díra v zemi
     const initialMap = [
       [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
       [1,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,1],
@@ -219,19 +228,19 @@
       [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
     ];
 
-    // Pohyblivé zvířecí pasti (hlídkují v širších úsecích nebo křižovatkách, lze je logicky načasovat)
+    // Krtek přesunutý do rozšířené části uprostřed (řádky 13.5–14.5), aby se kolem něj dalo prokličkovat
     const movingTraps = [
       { type: 'hedgehog', x: 1.5, y: 1.5, r: 7.5, axis: 'x', min: 1.4, max: 4.5, speed: 0.022, dir: 1 },
       { type: 'spider',   x: 10.5, y: 5.5, r: 7.5, axis: 'x', min: 10.4, max: 14.5, speed: 0.025, dir: 1 },
       { type: 'beetle',   x: 18.5, y: 5.5, r: 7.5, axis: 'y', min: 5.4, max: 9.5, speed: 0.024, dir: 1 },
-      { type: 'mole',     x: 5.5, y: 11.5, r: 7.5, axis: 'x', min: 5.4, max: 14.5, speed: 0.032, dir: -1 },
+      { type: 'mole',     x: 7.5, y: 13.8, r: 7.2, axis: 'x', min: 7.4, max: 12.2, speed: 0.024, dir: 1 },
       { type: 'hedgehog', x: 11.5, y: 17.5, r: 7.5, axis: 'x', min: 11.4, max: 18.5, speed: 0.028, dir: 1 }
     ];
 
     let map = [];
     const ball = {
       x: TILE * 1.5,
-      y: TILE * 5.5, // Start na bezpečném místě vlevo nahoře
+      y: TILE * 5.5,
       r: 6.5,
       vx: 0,
       vy: 0,
@@ -250,7 +259,7 @@
     let celebrationFrame = 0;
     let animTick = 0;
 
-    const STORAGE_KEY = 'zahradni_bludiste_zebricek_v1';
+    const STORAGE_KEY = 'svetle_zahradni_bludiste_zebricek_v1';
 
     function formatTime(ms) {
       return `${(ms / 1000).toFixed(2).padStart(5, '0')} s`;
@@ -320,7 +329,7 @@
     }
 
     function spawnConfetti() {
-      const colors = ['#fde047', '#4ade80', '#f472b6', '#38bdf8', '#fb923c', '#a78bfa'];
+      const colors = ['#fef08a', '#4ade80', '#f472b6', '#38bdf8', '#fb923c', '#a78bfa'];
       confetti = Array.from({ length: 100 }, () => ({
         x: Math.random() * canvas.width,
         y: -20 - Math.random() * 180,
@@ -350,7 +359,7 @@
       confetti = [];
       celebrationFrame = 0;
       saveScoreForm.classList.remove('active');
-      statusEl.textContent = 'Projeď zahradním bludištěm do rozkvetlého cíle!';
+      statusEl.textContent = 'Projeď světlou zahradou do rozkvetlého cíle!';
     }
 
     function collidesWall(nx, ny) {
@@ -403,7 +412,6 @@
     }
 
     function checkTrapsAndGoal() {
-      // Zvířecí strážci (kruhová kolize)
       for (const trap of movingTraps) {
         const tx = trap.x * TILE;
         const ty = trap.y * TILE;
@@ -420,7 +428,6 @@
         }
       }
 
-      // Díry a cíl
       const col = Math.floor(ball.x / TILE);
       const row = Math.floor(ball.y / TILE);
       const tile = map[row] && map[row][col];
@@ -445,7 +452,6 @@
       lastFrameTime = now;
       animTick++;
 
-      // Pohyb zvířat
       for (const trap of movingTraps) {
         if (trap.axis === 'x') {
           trap.x += trap.speed * trap.dir;
@@ -467,7 +473,6 @@
           timerEl.textContent = formatTime(elapsedMs);
         }
 
-        // Ještě citlivější odezva na jemný náklon
         ball.vx = (ball.vx + ax * 0.44) * 0.935;
         ball.vy = (ball.vy + ay * 0.44) * 0.935;
 
@@ -508,14 +513,12 @@
       ctx.save();
       ctx.translate(x, y);
 
-      // Jemný stín pod zvířetem
       ctx.beginPath();
       ctx.ellipse(0, 5, 7, 4, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
       ctx.fill();
 
       if (trap.type === 'hedgehog') {
-        // Bodliny ježka
         ctx.fillStyle = '#451a03';
         for (let a = -2.4; a <= 0.6; a += 0.55) {
           ctx.beginPath();
@@ -524,7 +527,6 @@
           ctx.lineTo(Math.cos(a + 0.3) * 7, Math.sin(a + 0.3) * 7);
           ctx.fill();
         }
-        // Tělo a čumáček
         ctx.beginPath();
         ctx.arc(0, 1, 6.2, 0, Math.PI * 2);
         ctx.fillStyle = '#92400e';
@@ -538,7 +540,6 @@
         ctx.fillStyle = '#000';
         ctx.fill();
       } else if (trap.type === 'spider') {
-        // Nohy pavouka
         ctx.strokeStyle = '#1e1b4b';
         ctx.lineWidth = 1.4;
         for (let i = -1; i <= 1; i += 2) {
@@ -549,19 +550,16 @@
             ctx.stroke();
           }
         }
-        // Tělo
         ctx.beginPath();
         ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
         ctx.fillStyle = '#312e81';
         ctx.fill();
-        // Červené očičko / znak
         ctx.beginPath();
         ctx.arc(-1.8, -1.5, 1.2, 0, Math.PI * 2);
         ctx.arc(1.8, -1.5, 1.2, 0, Math.PI * 2);
         ctx.fillStyle = '#f43f5e';
         ctx.fill();
       } else if (trap.type === 'beetle') {
-        // Krovky brouka (beruška / roháč)
         ctx.beginPath();
         ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
         ctx.fillStyle = '#dc2626';
@@ -572,7 +570,6 @@
         ctx.moveTo(0, -6.5);
         ctx.lineTo(0, 6.5);
         ctx.stroke();
-        // Tečky
         ctx.fillStyle = '#111827';
         ctx.beginPath();
         ctx.arc(-2.6, -1.5, 1.2, 0, Math.PI * 2);
@@ -581,12 +578,10 @@
         ctx.arc(2.2, 2.5, 1.1, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        // Krtek
         ctx.beginPath();
         ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
         ctx.fillStyle = '#27272a';
         ctx.fill();
-        // Růžový čumáček a tlapky
         ctx.beginPath();
         ctx.arc(trap.dir * 4.5, 1, 2.3, 0, Math.PI * 2);
         ctx.fillStyle = '#fda4af';
@@ -600,13 +595,11 @@
       const r = ball.r * ball.scale;
       if (r <= 0.5) return;
 
-      // Vržený stín na zahradní cestu
       ctx.beginPath();
       ctx.arc(ball.x + 2.2, ball.y + 2.6, r * 0.98, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
       ctx.fill();
 
-      // 3D kulový gradient (zlatavo-bronzová lesklá kulička)
       const grad = ctx.createRadialGradient(
         ball.x - r * 0.35,
         ball.y - r * 0.35,
@@ -625,16 +618,15 @@
       ctx.fillStyle = grad;
       ctx.fill();
 
-      // Ostrý odlesk světla
       ctx.beginPath();
       ctx.arc(ball.x - r * 0.32, ball.y - r * 0.32, r * 0.24, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
       ctx.fill();
     }
 
     function draw() {
-      // Zahradní trávníkový podklad cesty
-      ctx.fillStyle = '#d9e8c5';
+      // Světlejší zahradní podklad cesty
+      ctx.fillStyle = '#e9f5db';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       for (let r = 0; r < ROWS; r++) {
@@ -644,53 +636,46 @@
           const y = r * TILE;
 
           if (val === 1) {
-            // Živý plot (sytá zahradní zeleň + horní světlejší okraj listí)
-            ctx.fillStyle = '#1b4332';
-            ctx.fillRect(x, y, TILE, TILE);
-            ctx.fillStyle = '#2d6a4f';
-            ctx.fillRect(x + 1.5, y + 1.5, TILE - 3, TILE - 4);
+            // Světlejší svěží zelený živý plot
             ctx.fillStyle = '#40916c';
+            ctx.fillRect(x, y, TILE, TILE);
+            ctx.fillStyle = '#52b788';
+            ctx.fillRect(x + 1.5, y + 1.5, TILE - 3, TILE - 4);
+            ctx.fillStyle = '#74c69d';
             ctx.fillRect(x + 3, y + 2, TILE - 6, 4);
           } else {
-            // Jemná textura zahradní cesty
             if ((r + c) % 2 === 0) {
-              ctx.fillStyle = 'rgba(132, 169, 140, 0.14)';
+              ctx.fillStyle = 'rgba(149, 213, 178, 0.22)';
               ctx.fillRect(x, y, TILE, TILE);
             }
 
             if (val === 2) {
-              // Rozkvetlý cíl v zahradě
               const pulse = gameState === 'won' ? 2 + Math.sin(celebrationFrame * 0.22) * 2 : 2;
-              ctx.fillStyle = '#16a34a';
+              ctx.fillStyle = '#22c55e';
               ctx.fillRect(x + pulse, y + pulse, TILE - pulse * 2, TILE - pulse * 2);
-              // Květ uprostřed cíle
               ctx.beginPath();
               ctx.arc(x + TILE / 2, y + TILE / 2, 5, 0, Math.PI * 2);
-              ctx.fillStyle = '#fde047';
+              ctx.fillStyle = '#fef08a';
               ctx.fill();
             } else if (val === 3) {
-              // Hluboká zahradní jáma se stínem okraje
               ctx.beginPath();
               ctx.arc(x + TILE / 2, y + TILE / 2, TILE * 0.36, 0, Math.PI * 2);
               ctx.fillStyle = '#1c1917';
               ctx.fill();
               ctx.lineWidth = 2;
-              ctx.strokeStyle = '#78350f';
+              ctx.strokeStyle = '#92400e';
               ctx.stroke();
             }
           }
         }
       }
 
-      // Zvířecí strážci
       for (const trap of movingTraps) {
         drawAnimal(trap);
       }
 
-      // 3D Kulička
       drawBall3D();
 
-      // Oslava při výhře
       if (gameState === 'won') {
         for (const p of confetti) {
           ctx.save();
@@ -701,9 +686,9 @@
           ctx.restore();
         }
 
-        ctx.fillStyle = 'rgba(11, 31, 20, 0.85)';
+        ctx.fillStyle = 'rgba(20, 83, 45, 0.88)';
         ctx.fillRect(36, canvas.height / 2 - 52, canvas.width - 72, 104);
-        ctx.strokeStyle = '#4ade80';
+        ctx.strokeStyle = '#86efac';
         ctx.lineWidth = 2;
         ctx.strokeRect(36, canvas.height / 2 - 52, canvas.width - 72, 104);
 
@@ -712,25 +697,24 @@
         ctx.textAlign = 'center';
         ctx.fillText('ZAHRADA POKOŘENA!', canvas.width / 2, canvas.height / 2 - 8);
 
-        ctx.fillStyle = '#fde047';
+        ctx.fillStyle = '#fef08a';
         ctx.font = 'bold 16px system-ui, sans-serif';
         ctx.fillText(`Čas: ${formatTime(elapsedMs)}`, canvas.width / 2, canvas.height / 2 + 22);
       }
 
-      // Konec hry
       if (gameState === 'lost') {
-        ctx.fillStyle = 'rgba(11, 31, 20, 0.86)';
+        ctx.fillStyle = 'rgba(20, 83, 45, 0.9)';
         ctx.fillRect(36, canvas.height / 2 - 50, canvas.width - 72, 100);
-        ctx.strokeStyle = '#f87171';
+        ctx.strokeStyle = '#fca5a5';
         ctx.lineWidth = 2;
         ctx.strokeRect(36, canvas.height / 2 - 50, canvas.width - 72, 100);
 
-        ctx.fillStyle = '#fca5a5';
+        ctx.fillStyle = '#fee2e2';
         ctx.font = 'bold 22px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('KONEC HRY', canvas.width / 2, canvas.height / 2 - 8);
 
-        ctx.fillStyle = '#d1fae5';
+        ctx.fillStyle = '#dcfce7';
         ctx.font = '14px system-ui, sans-serif';
         ctx.fillText('Klikni na Reset pro další pokus', canvas.width / 2, canvas.height / 2 + 22);
       }
@@ -748,7 +732,6 @@
       statusEl.textContent = 'Drž telefon v běžné poloze – kalibruji...';
     }
 
-    // Velmi vysoká citlivost náklonu (dělitel 4.2)
     function handleOrientation(e) {
       if (e.gamma === null || e.beta === null) return;
       if (baseGamma === null || baseBeta === null || pendingCalibration) {
@@ -785,7 +768,6 @@
 
     calBtn.addEventListener('click', calibrateNow);
 
-    // Klávesnice pro testování na PC
     window.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowLeft') ax = -2.2;
       if (e.key === 'ArrowRight') ax = 2.2;
