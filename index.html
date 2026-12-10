@@ -42,11 +42,24 @@
       flex-direction: column;
       gap: 2px;
     }
+    .timer-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
     .timer {
       font-size: 18px;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       color: #fef08a;
+    }
+    .level-badge {
+      font-size: 11px;
+      font-weight: 700;
+      background: #1b4332;
+      color: #80ed99;
+      padding: 2px 7px;
+      border-radius: 999px;
     }
     #status {
       color: #ecfdf5;
@@ -159,11 +172,15 @@
   <div class="app-wrap">
     <div class="hud">
       <div class="stats">
-        <div class="timer" id="timer">00.00 s</div>
-        <div id="status">Připraveno – nakloň mobil nebo použij šipky</div>
+        <div class="timer-row">
+          <div class="timer" id="timer">00.00 s</div>
+          <span class="level-badge" id="levelBadge">1. Zahrada</span>
+        </div>
+        <div id="status">Klikni na Start a nakláněj mobil</div>
       </div>
       <div class="controls">
-        <button id="sensorBtn">Povolit náklon</button>
+        <button id="startBtn">Start</button>
+        <button id="levelBtn" class="secondary">Kulaté bludiště</button>
         <button id="calBtn" class="secondary">Kalibrovat</button>
         <button id="resetBtn" class="secondary">Reset</button>
       </div>
@@ -173,7 +190,7 @@
 
     <div class="scoreboard-box">
       <div class="scoreboard-header">
-        <h2>Žebříček nejlepších časů (TOP 5)</h2>
+        <h2 id="scoreTitle">Žebříček – 1. Zahrada (TOP 5)</h2>
         <button id="clearScoresBtn" class="clear-scores">Vymazat</button>
       </div>
       <ul id="scoreList" class="score-list"></ul>
@@ -191,10 +208,13 @@
     const canvas = document.getElementById('game');
     const ctx = canvas.getContext('2d');
     const timerEl = document.getElementById('timer');
+    const levelBadgeEl = document.getElementById('levelBadge');
     const statusEl = document.getElementById('status');
-    const sensorBtn = document.getElementById('sensorBtn');
+    const startBtn = document.getElementById('startBtn');
+    const levelBtn = document.getElementById('levelBtn');
     const calBtn = document.getElementById('calBtn');
     const resetBtn = document.getElementById('resetBtn');
+    const scoreTitleEl = document.getElementById('scoreTitle');
     const scoreListEl = document.getElementById('scoreList');
     const saveScoreForm = document.getElementById('saveScoreForm');
     const playerNameInput = document.getElementById('playerName');
@@ -204,8 +224,7 @@
     const ROWS = 20;
     const TILE = canvas.width / COLS; // 24 px
 
-    // 20x20 Zahradní bludiště: 1 = živý plot, 0 = cesta, 2 = cíl, 3 = díra v zemi
-    // Vpravo nahoře (řádky 3-4, sloupce 14-18) a vpravo uprostřed (řádky 5-8, sloupce 16-18) je prostor na objetí pastí
+    // LEVEL 1: Klasická zahradní mřížka (20x20)
     const initialMap = [
       [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
       [1,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,1],
@@ -229,8 +248,7 @@
       [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
     ];
 
-    // Všechna zvířata jsou v rozšířených částech nebo místech s dostatečným prostorem na oběhnutí
-    const movingTraps = [
+    const gridTrapsTemplate = [
       { type: 'hedgehog', x: 1.5, y: 1.5, r: 7.2, axis: 'x', min: 1.4, max: 4.5, speed: 0.022, dir: 1 },
       { type: 'spider',   x: 10.5, y: 5.5, r: 7.2, axis: 'x', min: 10.4, max: 14.5, speed: 0.025, dir: 1 },
       { type: 'beetle',   x: 17.5, y: 6.2, r: 7.0, axis: 'y', min: 5.6, max: 7.6, speed: 0.022, dir: 1 },
@@ -238,7 +256,40 @@
       { type: 'hedgehog', x: 11.5, y: 17.5, r: 7.2, axis: 'x', min: 11.4, max: 18.5, speed: 0.028, dir: 1 }
     ];
 
+    // LEVEL 2: Kulaté zahradní bludiště (žádné rohy – čisté kružnice a oblouky)
+    const CX = 240;
+    const CY = 240;
+    const OUTER_RADIUS = 224;
+    const GOAL_RADIUS = 22;
+
+    // Soustředné kruhové živé ploty (r = poloměr, thick = tloušťka stěny, gaps = úhlové mezery [start, end] v radiánech)
+    const roundRings = [
+      { r: 184, thick: 12, gaps: [[-0.22, 0.22]] },                 // Vnější kruh – průchod vpravo
+      { r: 142, thick: 12, gaps: [[2.90, 3.38]] },                  // Druhý kruh – průchod vlevo
+      { r: 100, thick: 12, gaps: [[1.32, 1.82]] },                  // Třetí kruh – průchod dole
+      { r: 58,  thick: 12, gaps: [[-1.82, -1.32]] }                 // Vnitřní kruh – průchod nahoře do cíle
+    ];
+
+    // Kulaté jámy v širokých prstencích (snadno objízdné po vnějším nebo vnitřním okraji dráhy)
+    const roundHoles = [
+      { ringR: 204, angle: 1.57, r: 8.5 },
+      { ringR: 163, angle: -1.57, r: 8.5 },
+      { ringR: 121, angle: 0.0, r: 8.5 },
+      { ringR: 79,  angle: 3.14, r: 8.0 }
+    ];
+
+    // Zvířata obíhající po kruhových drahách
+    const roundTrapsTemplate = [
+      { type: 'hedgehog', ringR: 204, angle: 0.7, minA: 0.35, maxA: 1.3, speed: 0.009, dir: 1, r: 7.2 },
+      { type: 'beetle',   ringR: 163, angle: 1.2, minA: 0.4, maxA: 2.6, speed: 0.011, dir: 1, r: 7.2 },
+      { type: 'spider',   ringR: 121, angle: -1.6, minA: -2.7, maxA: -0.4, speed: 0.013, dir: 1, r: 7.2 },
+      { type: 'mole',     ringR: 79,  angle: 0.5, minA: -1.0, maxA: 1.3, speed: 0.015, dir: -1, r: 7.0 }
+    ];
+
+    let currentLevel = 1; // 1 = zahrada s rohy, 2 = kulaté bludiště
     let map = [];
+    let activeTraps = [];
+
     const ball = {
       x: TILE * 1.5,
       y: TILE * 5.5,
@@ -252,6 +303,7 @@
     let ay = 0;
     let baseGamma = null;
     let baseBeta = null;
+    let sensorEnabled = false;
     let gameState = 'playing'; // 'playing' | 'won' | 'lost'
     let elapsedMs = 0;
     let lastFrameTime = performance.now();
@@ -260,7 +312,11 @@
     let celebrationFrame = 0;
     let animTick = 0;
 
-    const STORAGE_KEY = 'svetle_zahradni_bludiste_zebricek_v1';
+    function getStorageKey() {
+      return currentLevel === 1
+        ? 'svetle_zahradni_bludiste_zebricek_v1'
+        : 'kulate_zahradni_bludiste_zebricek_v1';
+    }
 
     function formatTime(ms) {
       return `${(ms / 1000).toFixed(2).padStart(5, '0')} s`;
@@ -268,7 +324,7 @@
 
     function getScores() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(getStorageKey());
         const parsed = raw ? JSON.parse(raw) : [];
         return Array.isArray(parsed) ? parsed : [];
       } catch (_) {
@@ -281,11 +337,16 @@
       scores.push({ name: name.trim() || 'Zahradník', timeMs, date: Date.now() });
       scores.sort((a, b) => a.timeMs - b.timeMs);
       const top5 = scores.slice(0, 5);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(top5));
+      localStorage.setItem(getStorageKey(), JSON.stringify(top5));
       renderScores();
     }
 
     function renderScores() {
+      scoreTitleEl.textContent =
+        currentLevel === 1
+          ? 'Žebříček – 1. Zahrada (TOP 5)'
+          : 'Žebříček – 2. Kulaté bludiště (TOP 5)';
+
       const scores = getScores();
       if (scores.length === 0) {
         scoreListEl.innerHTML = '<li class="score-item"><span>Zatím žádné zapsané časy</span><span>–</span></li>';
@@ -344,15 +405,23 @@
       }));
     }
 
+    function updateLevelUI() {
+      if (currentLevel === 1) {
+        levelBadgeEl.textContent = '1. Zahrada';
+        levelBtn.textContent = 'Kulaté bludiště';
+      } else {
+        levelBadgeEl.textContent = '2. Kulaté';
+        levelBtn.textContent = '1. Zahrada';
+      }
+      renderScores();
+    }
+
     function resetGame() {
-      map = cloneMap();
-      ball.x = TILE * 1.5;
-      ball.y = TILE * 5.5;
+      ax = 0;
+      ay = 0;
       ball.vx = 0;
       ball.vy = 0;
       ball.scale = 1;
-      ax = 0;
-      ay = 0;
       elapsedMs = 0;
       timerRunning = false;
       timerEl.textContent = formatTime(0);
@@ -360,10 +429,49 @@
       confetti = [];
       celebrationFrame = 0;
       saveScoreForm.classList.remove('active');
-      statusEl.textContent = 'Projeď světlou zahradou do rozkvetlého cíle!';
+
+      if (currentLevel === 1) {
+        map = cloneMap();
+        activeTraps = gridTrapsTemplate.map(t => ({ ...t }));
+        ball.x = TILE * 1.5;
+        ball.y = TILE * 5.5;
+        statusEl.textContent = sensorEnabled
+          ? 'Projeď 1. zahradou do rozkvetlého cíle!'
+          : 'Klikni na Start a nakláněj mobil';
+      } else {
+        activeTraps = roundTrapsTemplate.map(t => ({ ...t }));
+        // Start v horní části vnějšího kruhového prstence
+        ball.x = CX;
+        ball.y = CY - 204;
+        statusEl.textContent = sensorEnabled
+          ? 'Dostaň kuličku kruhy až do středu!'
+          : 'Klikni na Start a projeď kulatým bludištěm!';
+      }
     }
 
-    function collidesWall(nx, ny) {
+    // Úhlová pomocná funkce pro kulaté bludiště
+    function normalizeAngle(a) {
+      while (a <= -Math.PI) a += Math.PI * 2;
+      while (a > Math.PI) a -= Math.PI * 2;
+      return a;
+    }
+
+    function isAngleInGap(angle, gaps) {
+      const a = normalizeAngle(angle);
+      for (const [gStart, gEnd] of gaps) {
+        const s = normalizeAngle(gStart);
+        const e = normalizeAngle(gEnd);
+        if (s <= e) {
+          if (a >= s && a <= e) return true;
+        } else {
+          if (a >= s || a <= e) return true;
+        }
+      }
+      return false;
+    }
+
+    // Kolize pro Level 1 (mřížka)
+    function collidesGridWall(nx, ny) {
       const minCol = Math.floor((nx - ball.r) / TILE);
       const maxCol = Math.floor((nx + ball.r) / TILE);
       const minRow = Math.floor((ny - ball.r) / TILE);
@@ -385,6 +493,81 @@
         }
       }
       return false;
+    }
+
+    // Plynulé kruhové kolize bez rohů pro Level 2
+    function resolveRoundCollisions() {
+      const dx = ball.x - CX;
+      const dy = ball.y - CY;
+      const dist = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
+
+      // Vnější kruhová stěna zahrady
+      if (dist + ball.r > OUTER_RADIUS && dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        ball.x = CX + nx * (OUTER_RADIUS - ball.r);
+        ball.y = CY + ny * (OUTER_RADIUS - ball.r);
+        const vn = ball.vx * nx + ball.vy * ny;
+        if (vn > 0) {
+          ball.vx -= 1.35 * vn * nx;
+          ball.vy -= 1.35 * vn * ny;
+        }
+      }
+
+      // Soustředné kruhové prstence
+      for (const ring of roundRings) {
+        const halfT = ring.thick / 2;
+        const innerEdge = ring.r - halfT;
+        const outerEdge = ring.r + halfT;
+
+        if (dist + ball.r > innerEdge && dist - ball.r < outerEdge) {
+          if (!isAngleInGap(angle, ring.gaps)) {
+            const nx = dx / dist;
+            const ny = dy / dist;
+            if (dist < ring.r) {
+              ball.x = CX + nx * (innerEdge - ball.r);
+              ball.y = CY + ny * (innerEdge - ball.r);
+              const vn = ball.vx * nx + ball.vy * ny;
+              if (vn > 0) {
+                ball.vx -= 1.35 * vn * nx;
+                ball.vy -= 1.35 * vn * ny;
+              }
+            } else {
+              ball.x = CX + nx * (outerEdge + ball.r);
+              ball.y = CY + ny * (outerEdge + ball.r);
+              const vn = ball.vx * nx + ball.vy * ny;
+              if (vn < 0) {
+                ball.vx -= 1.35 * vn * nx;
+                ball.vy -= 1.35 * vn * ny;
+              }
+            }
+          } else {
+            // Zaoblené konce stěn v průchodu (žádné ostré hrany)
+            for (const [gStart, gEnd] of ring.gaps) {
+              for (const endAngle of [gStart, gEnd]) {
+                const capX = CX + Math.cos(endAngle) * ring.r;
+                const capY = CY + Math.sin(endAngle) * ring.r;
+                const cdx = ball.x - capX;
+                const cdy = ball.y - capY;
+                const cDist = Math.hypot(cdx, cdy);
+                const minSep = halfT + ball.r;
+                if (cDist < minSep && cDist > 0.001) {
+                  const nx = cdx / cDist;
+                  const ny = cdy / cDist;
+                  ball.x = capX + nx * minSep;
+                  ball.y = capY + ny * minSep;
+                  const vn = ball.vx * nx + ball.vy * ny;
+                  if (vn < 0) {
+                    ball.vx -= 1.35 * vn * nx;
+                    ball.vy -= 1.35 * vn * ny;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
 
     function triggerLoss(reasonText) {
@@ -412,11 +595,21 @@
       setTimeout(() => playTone(783.99, 0.28, 'triangle'), 280);
     }
 
+    function getTrapCoords(trap) {
+      if (currentLevel === 1) {
+        return { x: trap.x * TILE, y: trap.y * TILE };
+      }
+      return {
+        x: CX + Math.cos(trap.angle) * trap.ringR,
+        y: CY + Math.sin(trap.angle) * trap.ringR
+      };
+    }
+
     function checkTrapsAndGoal() {
-      for (const trap of movingTraps) {
-        const tx = trap.x * TILE;
-        const ty = trap.y * TILE;
-        const dist = Math.hypot(ball.x - tx, ball.y - ty);
+      // Pohyblivá zvířata
+      for (const trap of activeTraps) {
+        const pos = getTrapCoords(trap);
+        const dist = Math.hypot(ball.x - pos.x, ball.y - pos.y);
         if (dist < ball.r + trap.r - 1.5) {
           const names = {
             hedgehog: 'Píchl ses o ježka!',
@@ -429,22 +622,39 @@
         }
       }
 
-      const col = Math.floor(ball.x / TILE);
-      const row = Math.floor(ball.y / TILE);
-      const tile = map[row] && map[row][col];
+      if (currentLevel === 1) {
+        const col = Math.floor(ball.x / TILE);
+        const row = Math.floor(ball.y / TILE);
+        const tile = map[row] && map[row][col];
 
-      if (tile === 3) {
-        const centerX = col * TILE + TILE / 2;
-        const centerY = row * TILE + TILE / 2;
-        const dist = Math.hypot(ball.x - centerX, ball.y - centerY);
-        if (dist < TILE * 0.34) {
-          triggerLoss('Kulička spadla do jámy! Konec hry.');
-          return;
+        if (tile === 3) {
+          const centerX = col * TILE + TILE / 2;
+          const centerY = row * TILE + TILE / 2;
+          const dist = Math.hypot(ball.x - centerX, ball.y - centerY);
+          if (dist < TILE * 0.34) {
+            triggerLoss('Kulička spadla do jámy! Konec hry.');
+            return;
+          }
         }
-      }
 
-      if (tile === 2) {
-        triggerWin();
+        if (tile === 2) {
+          triggerWin();
+        }
+      } else {
+        // Jámy v kulatém bludišti
+        for (const h of roundHoles) {
+          const hx = CX + Math.cos(h.angle) * h.ringR;
+          const hy = CY + Math.sin(h.angle) * h.ringR;
+          if (Math.hypot(ball.x - hx, ball.y - hy) < h.r) {
+            triggerLoss('Kulička spadla do jámy! Konec hry.');
+            return;
+          }
+        }
+
+        // Cíl uprostřed kulatého bludiště
+        if (Math.hypot(ball.x - CX, ball.y - CY) < GOAL_RADIUS - 3) {
+          triggerWin();
+        }
       }
     }
 
@@ -453,15 +663,21 @@
       lastFrameTime = now;
       animTick++;
 
-      for (const trap of movingTraps) {
-        if (trap.axis === 'x') {
-          trap.x += trap.speed * trap.dir;
-          if (trap.x >= trap.max) { trap.x = trap.max; trap.dir = -1; }
-          if (trap.x <= trap.min) { trap.x = trap.min; trap.dir = 1; }
+      for (const trap of activeTraps) {
+        if (currentLevel === 1) {
+          if (trap.axis === 'x') {
+            trap.x += trap.speed * trap.dir;
+            if (trap.x >= trap.max) { trap.x = trap.max; trap.dir = -1; }
+            if (trap.x <= trap.min) { trap.x = trap.min; trap.dir = 1; }
+          } else {
+            trap.y += trap.speed * trap.dir;
+            if (trap.y >= trap.max) { trap.y = trap.max; trap.dir = -1; }
+            if (trap.y <= trap.min) { trap.y = trap.min; trap.dir = 1; }
+          }
         } else {
-          trap.y += trap.speed * trap.dir;
-          if (trap.y >= trap.max) { trap.y = trap.max; trap.dir = -1; }
-          if (trap.y <= trap.min) { trap.y = trap.min; trap.dir = 1; }
+          trap.angle += trap.speed * trap.dir;
+          if (trap.angle >= trap.maxA) { trap.angle = trap.maxA; trap.dir = -1; }
+          if (trap.angle <= trap.minA) { trap.angle = trap.minA; trap.dir = 1; }
         }
       }
 
@@ -477,18 +693,24 @@
         ball.vx = (ball.vx + ax * 0.44) * 0.935;
         ball.vy = (ball.vy + ay * 0.44) * 0.935;
 
-        const nextX = ball.x + ball.vx;
-        if (!collidesWall(nextX, ball.y)) {
-          ball.x = nextX;
-        } else {
-          ball.vx *= -0.35;
-        }
+        if (currentLevel === 1) {
+          const nextX = ball.x + ball.vx;
+          if (!collidesGridWall(nextX, ball.y)) {
+            ball.x = nextX;
+          } else {
+            ball.vx *= -0.35;
+          }
 
-        const nextY = ball.y + ball.vy;
-        if (!collidesWall(ball.x, nextY)) {
-          ball.y = nextY;
+          const nextY = ball.y + ball.vy;
+          if (!collidesGridWall(ball.x, nextY)) {
+            ball.y = nextY;
+          } else {
+            ball.vy *= -0.35;
+          }
         } else {
-          ball.vy *= -0.35;
+          ball.x += ball.vx;
+          ball.y += ball.vy;
+          resolveRoundCollisions();
         }
 
         checkTrapsAndGoal();
@@ -507,12 +729,11 @@
     }
 
     function drawAnimal(trap) {
-      const x = trap.x * TILE;
-      const y = trap.y * TILE;
+      const pos = getTrapCoords(trap);
       const wiggle = Math.sin(animTick * 0.25) * 1.2;
 
       ctx.save();
-      ctx.translate(x, y);
+      ctx.translate(pos.x, pos.y);
 
       ctx.beginPath();
       ctx.ellipse(0, 5, 7, 4, 0, 0, Math.PI * 2);
@@ -625,7 +846,7 @@
       ctx.fill();
     }
 
-    function draw() {
+    function drawGridMaze() {
       ctx.fillStyle = '#e9f5db';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -668,8 +889,87 @@
           }
         }
       }
+    }
 
-      for (const trap of movingTraps) {
+    function drawRoundMaze() {
+      // Okolní zelený trávník mimo kruhovou zahradu
+      ctx.fillStyle = '#52b788';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Světlý kruhový trávník bludiště
+      ctx.beginPath();
+      ctx.arc(CX, CY, OUTER_RADIUS, 0, Math.PI * 2);
+      ctx.fillStyle = '#e9f5db';
+      ctx.fill();
+
+      // Jemné soustředné travnaté kružnice pro lepší orientaci
+      for (const r of [204, 163, 121, 79]) {
+        ctx.beginPath();
+        ctx.arc(CX, CY, r, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(149, 213, 178, 0.32)';
+        ctx.lineWidth = 22;
+        ctx.stroke();
+      }
+
+      // Vnější oblý živý plot
+      ctx.beginPath();
+      ctx.arc(CX, CY, OUTER_RADIUS + 6, 0, Math.PI * 2);
+      ctx.strokeStyle = '#40916c';
+      ctx.lineWidth = 14;
+      ctx.stroke();
+
+      // Soustředné kruhové živé ploty se zaoblenými průchody
+      ctx.lineCap = 'round';
+      for (const ring of roundRings) {
+        const [gStart, gEnd] = ring.gaps[0];
+        // Vnější tmavší stín živého plotu
+        ctx.beginPath();
+        ctx.arc(CX, CY, ring.r, gEnd, gStart + Math.PI * 2);
+        ctx.strokeStyle = '#40916c';
+        ctx.lineWidth = ring.thick;
+        ctx.stroke();
+
+        // Světlejší horní koruna živého plotu
+        ctx.beginPath();
+        ctx.arc(CX, CY, ring.r, gEnd, gStart + Math.PI * 2);
+        ctx.strokeStyle = '#74c69d';
+        ctx.lineWidth = ring.thick - 5;
+        ctx.stroke();
+      }
+
+      // Rozkvetlý kruhový cíl uprostřed
+      const pulse = gameState === 'won' ? Math.sin(celebrationFrame * 0.22) * 3 : 0;
+      ctx.beginPath();
+      ctx.arc(CX, CY, GOAL_RADIUS + pulse, 0, Math.PI * 2);
+      ctx.fillStyle = '#22c55e';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(CX, CY, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#fef08a';
+      ctx.fill();
+
+      // Kulaté jámy
+      for (const h of roundHoles) {
+        const hx = CX + Math.cos(h.angle) * h.ringR;
+        const hy = CY + Math.sin(h.angle) * h.ringR;
+        ctx.beginPath();
+        ctx.arc(hx, hy, h.r, 0, Math.PI * 2);
+        ctx.fillStyle = '#1c1917';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#92400e';
+        ctx.stroke();
+      }
+    }
+
+    function draw() {
+      if (currentLevel === 1) {
+        drawGridMaze();
+      } else {
+        drawRoundMaze();
+      }
+
+      for (const trap of activeTraps) {
         drawAnimal(trap);
       }
 
@@ -715,7 +1015,7 @@
 
         ctx.fillStyle = '#dcfce7';
         ctx.font = '14px system-ui, sans-serif';
-        ctx.fillText('Klikni na Reset pro další pokus', canvas.width / 2, canvas.height / 2 + 22);
+        ctx.fillText('Klikni na Start nebo Reset pro další pokus', canvas.width / 2, canvas.height / 2 + 22);
       }
     }
 
@@ -737,7 +1037,7 @@
         baseGamma = e.gamma;
         baseBeta = e.beta;
         pendingCalibration = false;
-        statusEl.textContent = 'Zkalibrováno – extra citlivé ovládání aktivní';
+        statusEl.textContent = 'Hra běží – nakláněj mobil!';
       }
       const dx = e.gamma - baseGamma;
       const dy = e.beta - baseBeta;
@@ -745,24 +1045,38 @@
       ay = Math.max(-3.2, Math.min(3.2, dy / 4.2));
     }
 
-    sensorBtn.addEventListener('click', async () => {
+    startBtn.addEventListener('click', async () => {
       pendingCalibration = true;
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        try {
-          const res = await DeviceOrientationEvent.requestPermission();
-          if (res === 'granted') {
-            window.addEventListener('deviceorientation', handleOrientation);
-            statusEl.textContent = 'Náklon povolen – zkalibruje se při pohybu';
-          } else {
-            statusEl.textContent = 'Přístup k senzorům zamítnut';
+      resetGame();
+
+      if (!sensorEnabled) {
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          try {
+            const res = await DeviceOrientationEvent.requestPermission();
+            if (res === 'granted') {
+              window.addEventListener('deviceorientation', handleOrientation);
+              sensorEnabled = true;
+              statusEl.textContent = 'Start! Nakláněj mobil ke směru jízdy';
+            } else {
+              statusEl.textContent = 'Přístup k senzorům zamítnut';
+            }
+          } catch (err) {
+            statusEl.textContent = 'Chyba senzorů (nutné HTTPS)';
           }
-        } catch (err) {
-          statusEl.textContent = 'Chyba senzorů (nutné HTTPS)';
+        } else {
+          window.addEventListener('deviceorientation', handleOrientation);
+          sensorEnabled = true;
+          statusEl.textContent = 'Start! Nakláněj mobil ke směru jízdy';
         }
       } else {
-        window.addEventListener('deviceorientation', handleOrientation);
-        statusEl.textContent = 'Náklon povolen – zkalibruje se při pohybu';
+        statusEl.textContent = 'Start! Zkalibrováno pro aktuální držení';
       }
+    });
+
+    levelBtn.addEventListener('click', () => {
+      currentLevel = currentLevel === 1 ? 2 : 1;
+      updateLevelUI();
+      resetGame();
     });
 
     calBtn.addEventListener('click', calibrateNow);
@@ -788,13 +1102,13 @@
     });
 
     clearScoresBtn.addEventListener('click', () => {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(getStorageKey());
       renderScores();
     });
 
     resetBtn.addEventListener('click', resetGame);
 
-    renderScores();
+    updateLevelUI();
     resetGame();
     requestAnimationFrame(loop);
   </script>
